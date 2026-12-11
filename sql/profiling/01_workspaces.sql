@@ -114,3 +114,32 @@ SELECT count(*) AS n,
        count(DISTINCT plan) AS distinct_plans,
        count(*) FILTER (WHERE usd_per_credit !~ '^[0-9]+(\.[0-9]+)?$') AS non_numeric_price
 FROM raw.plans;
+
+-- [ws_activity_before_created] Runs, product events, provider calls and ledger rows
+-- dated before their workspace's created_at (found while building the marts, #43).
+SELECT
+    (SELECT count(*) FROM raw.enrich_runs r JOIN raw.workspaces w USING (workspace_id)
+      WHERE r.created_at::timestamptz < w.created_at::timestamptz) AS runs,
+    (SELECT count(DISTINCT r.workspace_id) FROM raw.enrich_runs r JOIN raw.workspaces w USING (workspace_id)
+      WHERE r.created_at::timestamptz < w.created_at::timestamptz) AS workspaces,
+    (SELECT array_agg(r.run_id ORDER BY r.run_id) FROM raw.enrich_runs r JOIN raw.workspaces w USING (workspace_id)
+      WHERE r.created_at::timestamptz < w.created_at::timestamptz) AS example_runs,
+    (SELECT max(w.created_at::timestamptz - r.created_at::timestamptz) FROM raw.enrich_runs r JOIN raw.workspaces w USING (workspace_id)
+      WHERE r.created_at::timestamptz < w.created_at::timestamptz) AS max_gap,
+    (SELECT count(*) FROM raw.product_events e JOIN raw.workspaces w USING (workspace_id)
+      WHERE e.at::timestamptz < w.created_at::timestamptz) AS events,
+    (SELECT count(*) FROM raw.provider_calls c JOIN raw.workspaces w
+         ON w.workspace_id = coalesce(c.payload->>'ws', c.payload->>'workspace_id')
+      WHERE CASE WHEN c.payload ? 'ts' THEN to_timestamp((c.payload->>'ts')::bigint / 1000.0)
+                 ELSE (c.payload->>'called_at')::timestamptz END < w.created_at::timestamptz) AS provider_call_rows,
+    (SELECT count(*) FROM raw.credit_ledger l JOIN raw.workspaces w USING (workspace_id)
+      WHERE l.at::timestamptz < w.created_at::timestamptz) AS ledger_rows;
+
+-- [ws_sub_before_created] Subscriptions starting before created_at, and by how much.
+-- Subscription times have no milliseconds; created_at has them.
+SELECT count(*) AS subscriptions,
+       count(*) FILTER (WHERE w.created_at::timestamptz - s.started_at::timestamptz < interval '1 second') AS under_1_second,
+       max(w.created_at::timestamptz - s.started_at::timestamptz) AS max_gap
+FROM raw.subscriptions s
+JOIN raw.workspaces w USING (workspace_id)
+WHERE s.started_at::timestamptz < w.created_at::timestamptz;

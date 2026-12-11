@@ -182,3 +182,69 @@ Numbers in brackets refer to rows in `docs/data_problems.md`.
 
 **42. Result: 2,981 unique people, 161 rule-3 merges**
 - From 4,966 source records (2,165 vendor, 1,259 CRM, 1,542 scraped).
+
+## Marts and charts
+
+**43. Q1 timing: queue wait on every customer run; processing and end-to-end time on succeeded and failed runs only**
+- Alternative: every finished run, cancelled included.
+- Why: abandoned runs have no end (decision 23), and a cancelled run ends when the user stops it, not when the work is done. Queue wait exists for every run, so it uses all of them. "Customer run" = not internal (#3) and not a free repeat (no work was done). Weeks start on Monday; the 1-day week of 30 Nov is left off the charts and flagged in the tables (`days_in_data`).
+
+**44. Q2 December forecast: the higher of November's run rate and the Sep-Nov trend**
+- Run rate = November daily rate × 31. Trend = a straight line through each month's daily rate, each placed at the middle of the days it covers, extended to mid-December.
+- Alternative: run rate only.
+- Why: run rate alone misses growth; the trend alone over-reacts to one month. Taking the higher of the two errs towards warning Ops early. Phone providers (e, f) start on 15 Oct, so their October rate uses 17 days, and their forecast is flagged `low_confidence` (about 1.5 months of data).
+
+**45. Plan over time comes from subscriptions, starting at the workspace's first sign of life (#4, #43)**
+- Paid periods run from `started_at` to `ended_at` (decision 20); free periods fill every gap. Internal workspaces get one period on the plan they show, with `mrr_usd = 0` and `is_paid = false` (tested).
+- The first period starts at `least(first_seen_at, first started_at)`. `first_seen_at` covers the 2 runs submitted before `created_at` (#43). The earlier subscription start covers 38 subscriptions that carry no milliseconds.
+- Why: every run must fall in exactly one period, so its credit price is known (tested).
+
+**46. Q3 subscription revenue: one billing month at a time, from paid invoices, only while the subscription is active**
+- A monthly invoice counts in the month its period starts; an annual invoice is split into 12 monthly slices of price / 12. A slice starting at or after `ended_at` is not counted. Void re-issues are excluded (#29).
+- Paid invoices are revenue. Failed invoices (billed, not collected) and refunded invoices are separate columns, not revenue.
+- Alternative: price × active days per calendar month.
+- Why: billing months map one-to-one to invoices, so the reconciliation test is exact. Billing months computed from subscriptions alone equal paid + failed + refunded invoices for every workspace.
+
+**47. Q4 active user: at least one run or product event in the month**
+- Alternative: runs only.
+- Why: a user who logs in and reviews results without running anything is still using the product. Runs come from `enrich_runs` and events are used only for engagement (#22).
+
+**48. Q3 credit revenue goes to the month of the run; a usage margin is reported beside the total margin**
+- Charges and later refunds both go to the run's month. Credit price = the plan at run time (decision 45). Free plan, BYOK and internal workspaces = 0.
+- Usage margin = credit revenue − provider cost.
+- Why: a refund belongs with the run it refunds. Subscription revenue can hide usage that costs more than it earns; the usage margin shows it.
+
+**49. Q6 revenue = paid subscription invoices + credit revenue; refunded invoices shown separately**
+- "Refunded" is its own invoice status, so paid invoices already exclude it. Credit revenue covers Sep-Nov only, because usage data starts there.
+- Ad platforms carry the same names as channels (google_ads, linkedin_ads, meta_ads); every other channel has no spend.
+
+**50. MRR is measured at an instant, and movements are counted on (month start, month end]**
+- MRR at instant t = the sum of paid periods with `valid_from <= t < valid_to`. Month-end MRR is MRR at the first instant of the next month.
+- Movements: new, reactivation (after a cancellation), expansion or contraction (an upgrade replaces a subscription at the same instant), churn (cancellation).
+- Why: this makes start + movements = end exact; it is tested every month, and q4 and q7 must agree.
+
+**51. Leakage has two types that are never added together**
+- `lost_revenue`: failed invoices and refunded invoices.
+- `cost_or_risk`:
+  - credits charged on failed or cancelled runs (kept as charged, decision 25, but could be disputed)
+  - unsettled reserves (#11)
+  - internal workspaces' actual provider cost, Sep-Nov (list MRR shown only as context)
+  - provider cost of usage after a cancellation by workspaces that still show a paid plan (credits used shown as context)
+- Why: money billed and not kept is a different thing from cost carried or revenue at risk. A single total would mix them.
+
+**52. Q5 "source to trust" comes from the evidence, then is checked against the golden record**
+- Rule, per field:
+  1. Candidates are sources with a value whose agreement with the other sources is at least 90%.
+  2. The recommendation is the candidate with the highest coverage of all people; ties go to the fresher source (lower median age).
+  3. A source with no independent agreement figure stays a candidate, judged on coverage alone. This is the case for email, LinkedIn and phone: no second source has the field, or the only comparison is a matching key.
+  4. If no source reaches 90% (title: 83-86%), the freshest source with a value is recommended, because values that disagree are most likely to be right when newest.
+- `golden_record_source` (the source `people.person` uses most for the field, decision 40) and `matches_recommendation` sit beside it.
+- Agreement on a field used for matching (email vendor-CRM, LinkedIn vendor-scraped, company and city CRM-scraped) is high by construction, so it is left out of the agreement rate.
+- Alternative: recommend whatever the golden record uses.
+- Why: that would be circular, since the golden record would be confirming itself. Deriving the recommendation from coverage, agreement and freshness alone, and then comparing, tests whether the golden-record rules hold up.
+- Result: they match for 5 of 6 fields. For city the evidence points to vendor (highest coverage) while the golden record mostly takes scraped (newest record). All sources agree 100% on city, so the choice doesn't change any value.
+
+**53. Charts are drawn from the marts at build time, with titles that state the finding**
+- Every number on a chart, titles included, is read from a marts table, so the charts can't drift from the data.
+- Each entity keeps one colour on every chart (provider_a is always blue); colours come from a colour-blind-safe palette.
+- The PNGs carry no timestamp metadata, so rebuilding gives identical files.

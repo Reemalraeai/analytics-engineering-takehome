@@ -234,7 +234,7 @@ Records linked directly or through a chain are grouped with union-find. Name alo
 
 ## Data problems
 
-All 43 problems found in the raw data, with how they were fixed. Each fix is tagged in the SQL with `-- #N:`, so `grep -rn -- '-- #12:' sql/` finds it. Evidence, example IDs and the profiling query for each one are in **[docs/data_problems.md](docs/data_problems.md)**.
+All 43 problems found in the raw data, with how they were fixed. Each fix is tagged in the SQL with its problem number (`-- #12:`, or `-- #24, #25:` when one line fixes two problems), so `grep -rn '#12' sql/` finds it. Evidence, example IDs and the profiling query for each one are in **[docs/data_problems.md](docs/data_problems.md)**.
 
 | # | Problem | Rows affected | Fix | Where (file, tag) |
 |---|---|---|---|---|

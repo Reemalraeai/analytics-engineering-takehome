@@ -124,3 +124,61 @@ Numbers in brackets refer to rows in `docs/data_problems.md`.
 - Mapping: AE → Account Executive, Data Eng. → Data Engineer, EM → Engineering Manager, Mktg Manager → Marketing Manager, PM → Product Manager; SWE, Software Developer and Software Engineer → Software Engineer.
 - Alternative: keep SWE and Software Developer separate, because neither pairs with a single full title over 90% of the time.
 - Why: for email-matched vendor/CRM pairs, the first five each pair with one full title in over 97% of informative pairs. SWE and Software Developer pair only within the SWE / Software Developer / Software Engineer group (100%), so the three are one title.
+
+## Staging
+
+**31. Staging builds tables, not views**
+- Alternative: views over `raw`.
+- Why: the people merge and the marts read staging many times; tables are computed once per build, and the staging tests check the exact rows later steps use.
+
+**32. One staging table per source table, cleaning only**
+- Alternative: join or merge sources while cleaning them.
+- Why: each fix stays next to the table it applies to and can be counted against raw. Combining sources (such as merging people) is a separate step with its own rules and tests.
+
+**33. Raw values kept beside cleaned ones**
+- Examples: `status_raw`, `phone_raw`, `title_raw`, `city_raw`, and the lineage columns `_source_file` and `_line_no`.
+- Alternative: keep only the cleaned value.
+- Why: every fix can be checked against the original value, and every row traced back to its file and line.
+
+**34. Mapping tables in `sql/staging/00_reference.sql`**
+- Tables: `ref_internal_workspaces`, `map_channel`, `map_city`, `map_title`.
+- Alternative: long `CASE` expressions inside each staging query.
+- Why: each mapping is written once, is easy to read and review, and is shared by every table that needs it (city and title are used by all three people sources).
+
+**35. Tests are queries that return the failing rows, run inside the build transaction**
+- Alternative: a separate test run after the build, or tests that return only pass/fail.
+- Why: a failed test rolls back the whole step, so a wrong table is never left behind, and the error shows the rows to investigate.
+
+## People merge
+
+**36. Three matching rules: email, LinkedIn slug, and name + company + city for CRM↔scraped only**
+- Alternative: also match on name alone, title or phone.
+- Why: email and LinkedIn slug identify one person. Names repeat across different people, titles are shared by many, and phone numbers are shared test numbers (#39). Name + company + city is needed because CRM and scraped share no identifier, and it is used only between those two sources.
+
+**37. Rule 3 only when there is one group on each side and no LinkedIn conflict**
+- Alternative: match on the key whenever it is shared.
+- Why: name + company + city is weaker evidence than an email or a slug. A key is used only when its CRM records all belong to one group and its scraped records all belong to one group after rules 1 and 2 (CRM duplicates already merged by email count as one). A merge that would put two LinkedIn slugs into one person is skipped. Validated at 241/243 correct on vendor-confirmed pairs.
+
+**38. Union-find grouping**
+- Alternative: pairwise matches only, with no chains.
+- Why: records connected directly or through a chain of links (vendor↔CRM by email, vendor↔scraped by slug) are one person. Union-find groups them in one pass, in Python, using the standard library only.
+
+**39. Deterministic person_id**
+- Rule: `p_` + a 5-digit number, numbered by the smallest `(source, record_id)` in each person.
+- Alternative: a random or sequence-based ID.
+- Why: every rebuild gives the same IDs, so the build stays repeatable and IDs can be referenced across runs.
+
+**40. Golden record rules (`people.person`)**
+- Name: vendor, then CRM, then scraped (vendor keeps accents).
+- Email: a vendor work email, then the CRM email, then a vendor personal email.
+- Phone: the most recent CRM phone not shared with another person; NULL if all are shared.
+- Title, company, city: the non-null value from the most recently updated record.
+- Each field records its source in a `<field>_source` column.
+- Why: vendor names keep accents, and a work email is the address to reach a B2B contact on; only the CRM has phones, and a shared number isn't the person's; title, company and city change over time, so the newest value wins.
+
+**41. Match evidence kept in `people.match_links` and `people.match_skipped`**
+- Alternative: keep only the final `person_source_map`.
+- Why: every merge can be explained by the link and rule behind it, and every rule-3 candidate that was not merged is logged with the reason (ambiguous or LinkedIn conflict).
+
+**42. Result: 2,981 unique people, 161 rule-3 merges**
+- From 4,966 source records (2,165 vendor, 1,259 CRM, 1,542 scraped).

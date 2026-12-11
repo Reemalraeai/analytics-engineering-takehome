@@ -44,6 +44,7 @@ email_pick AS (
 -- person is a shared test number (#39), not this person's phone, so it is never
 -- used. The most recent number that is the person's own wins; a person whose
 -- CRM numbers are all shared gets NULL.
+-- #39: numbers held by more than one person are dropped from the golden record.
 shared_phones AS (
     SELECT phone
     FROM people.source_record

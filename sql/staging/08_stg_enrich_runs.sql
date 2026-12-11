@@ -96,7 +96,8 @@ SELECT
     -- queue wait is clamped at 0 and the runs are flagged (decision 24).
     extract(epoch FROM greatest(t.started_ts, t.created_ts) - t.created_ts) AS queue_wait_s,
     t.started_ts < t.created_ts AS clock_skew,
-    -- Decision 27: a run is done at finished_at. NULL when it never finished.
+    -- #20: a run is done at finished_at, not at its last provider call (decision 27).
+    -- NULL when it never finished.
     extract(epoch FROM t.finished_ts - t.started_ts) AS processing_s,
     extract(epoch FROM t.finished_ts - t.created_ts) AS duration_s,
     coalesce(w.is_free_repeat, false) AS is_free_repeat,

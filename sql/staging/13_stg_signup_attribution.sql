@@ -32,6 +32,7 @@ SELECT
     nullif(btrim(s.last_utm_medium), '') AS last_utm_medium,
     nullif(replace(lower(btrim(s.last_utm_campaign)), '-', '_'), '') AS last_utm_campaign,
     CASE
+        -- #24, #25: channel from the source via map_channel; medium is detail only.
         WHEN nullif(btrim(s.last_utm_source), '') IS NOT NULL THEN lu.channel
         WHEN nullif(btrim(s.first_referrer), '') IS NOT NULL THEN fr.channel
         ELSE 'direct'

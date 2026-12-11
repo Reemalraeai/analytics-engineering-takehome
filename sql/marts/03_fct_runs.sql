@@ -91,6 +91,8 @@ SELECT
     credits_charged,
     credits_released,
     credits_refunded,
+    -- #12: charges on failed / cancelled runs are kept as charged, whatever the status
+    -- (decision 25); marts.q7_leakage_items reports them separately.
     credits_charged - credits_refunded AS net_credits,
     unsettled_reserve_credits,
     CASE WHEN is_internal THEN 0

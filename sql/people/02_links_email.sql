@@ -6,6 +6,7 @@
 
 WITH emails AS (
     -- UNION (not UNION ALL) drops a record listing the same email twice.
+    -- #31: every vendor email is a matching key, personal ones included.
     SELECT 'vendor' AS source, vendor_person_id AS record_id, email
     FROM staging.stg_vendor_people_emails
     WHERE email IS NOT NULL
@@ -22,6 +23,8 @@ SELECT
     -- Two records can share more than one email; one link per pair is enough.
     min(a.email) AS match_value
 FROM emails a
+-- #30, #35: a shared email also links vendor duplicates (vendor<->vendor) and CRM
+-- duplicates (crm<->crm), so they merge into one person.
 JOIN emails b
   ON a.email = b.email
  -- Each unordered pair once (and no record paired with itself).

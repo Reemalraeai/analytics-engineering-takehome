@@ -19,6 +19,7 @@ SELECT
     b.record_id     AS record_b,
     a.linkedin_slug AS match_value
 FROM slugs a
+-- #30: a shared slug also links vendor duplicates (vendor<->vendor) into one person.
 JOIN slugs b
   ON a.linkedin_slug = b.linkedin_slug
  -- Each unordered pair once (and no record paired with itself).

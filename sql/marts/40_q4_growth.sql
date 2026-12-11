@@ -29,6 +29,7 @@ paying AS (
     GROUP BY m.month
 ),
 usage AS (
+    -- #22: run counts come from enrich_runs (via fct_runs), never from 'enrich_run' events.
     SELECT run_month AS month,
            count(DISTINCT workspace_id) AS active_ws,
            count(*) AS runs,

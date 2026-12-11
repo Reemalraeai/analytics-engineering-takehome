@@ -14,4 +14,5 @@ SELECT
     v._source_file,
     v._line_no
 FROM raw.vendor_people v
+-- #31: one row per (vendor record, email); work and personal emails are both kept.
 CROSS JOIN LATERAL jsonb_array_elements_text(v.payload->'emails') WITH ORDINALITY AS e(email, position);
